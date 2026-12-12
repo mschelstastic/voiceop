@@ -40,7 +40,9 @@ let package = Package(
         .testTarget(
             name: "VoiceOperatorTests",
             dependencies: ["VoiceOperator"],
-            path: "Tests/VoiceOperatorTests"
+            path: "Tests/VoiceOperatorTests",
+            // Read by path from the repo (SileroVADTests, TurnOneMiniTests), not as a bundle resource.
+            exclude: ["Fixtures"]
         ),
     ]
 )
