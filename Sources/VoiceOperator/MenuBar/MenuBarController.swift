@@ -23,6 +23,7 @@ final class MenuBarController: NSObject, NSMenuDelegate, NSMenuItemValidation {
     private let keepMicOpenForWireless = NSMenuItem(title: "Only When Using AirPods (Bluetooth)", action: #selector(toggleKeepMicOpenForWireless), keyEquivalent: "")
     private let macMicrophoneWithHeadsets = NSMenuItem(title: "Use the Mac's Microphone with AirPods (Bluetooth)", action: #selector(toggleMacMicrophoneWithHeadsets), keyEquivalent: "")
     private let echoExperiment = NSMenuItem(title: "Echo Cancellation on Speakers (Experimental)", action: #selector(toggleEchoExperiment), keyEquivalent: "")
+    private let allowPhone = NSMenuItem(title: "Allow Phone Connections", action: #selector(toggleAllowPhone), keyEquivalent: "")
     private let pairPhone = NSMenuItem(title: "Pair a Phone…", action: #selector(pairAPhone), keyEquivalent: "")
     private let stt = NSMenuItem(title: "Recent Dictations", action: nil, keyEquivalent: "")
     private let commands = NSMenuItem(title: "Recent Commands", action: nil, keyEquivalent: "")
@@ -216,6 +217,10 @@ final class MenuBarController: NSObject, NSMenuDelegate, NSMenuItemValidation {
         echoExperiment.target = self; menu.addItem(echoExperiment)
         pairPhone.toolTip = "Copies a link for Voice Operator's phone app, which reaches this Mac over Tailscale. "
             + "AirDrop or message it to the phone and open it there."
+        allowPhone.toolTip = "Listens on this Mac's Tailscale address for Voice Operator's phone app. "
+            + "Off: no listener at all."
+        allowPhone.target = self; menu.addItem(allowPhone)
+        pairPhone.indentationLevel = 1
         pairPhone.target = self; menu.addItem(pairPhone)
         let copyPath = NSMenuItem(title: "Copy Log Path", action: #selector(copyLogPath), keyEquivalent: "")
         copyPath.target = self; menu.addItem(copyPath)
@@ -286,6 +291,7 @@ final class MenuBarController: NSObject, NSMenuDelegate, NSMenuItemValidation {
         guard menu === self.menu else { return }
         onMenuOpenChanged?(true)
         tapToToggle.state = (tapToToggleState?() ?? false) ? .on : .off
+        allowPhone.state = PhoneLink.enabled ? .on : .off
         let triggers = Set((triggerKeys?() ?? [.fn]).map(\.rawValue))
         for item in triggerKeyItem.submenu!.items {
             item.state = triggers.contains(item.representedObject as? String ?? "") ? .on : .off
@@ -406,6 +412,12 @@ final class MenuBarController: NSObject, NSMenuDelegate, NSMenuItemValidation {
     @objc private func toggleTypeInsteadOfPaste() { typeInsteadOfPaste.state = (onToggleTypeInsteadOfPaste?() ?? false) ? .on : .off }
     @objc private func toggleRetypeClipboard() { retypeClipboard.state = (onToggleRetypeClipboard?() ?? false) ? .on : .off }
     @objc private func toggleKeepMicOpen() { keepMicOpen.state = (onToggleKeepMicOpen?() ?? false) ? .on : .off }
+    @objc private func toggleAllowPhone() {
+        PhoneLink.enabled.toggle()
+        allowPhone.state = PhoneLink.enabled ? .on : .off
+        Log.log("menu: phone connections \(PhoneLink.enabled ? "allowed" : "off")")
+        HandsFreeService.shared.phoneLinkChanged()
+    }
     /// The phone app's pairing link (`PhoneLink`), on the clipboard, with a word on where it goes.
     @objc private func pairAPhone() {
         let alert = NSAlert()
@@ -469,6 +481,7 @@ final class MenuBarController: NSObject, NSMenuDelegate, NSMenuItemValidation {
         // One Kokoro action at a time; Cancel Install stays live while one runs.
         if item === ttsUpdate || item === ttsRestart || item === ttsUninstall { return ttsActionsEnabled }
         if item === ttsInstall { return ttsActionsEnabled || item.title == "Cancel Install" }
+        if item === pairPhone { return PhoneLink.enabled }
         // The only trigger key on can't be switched off, or nothing would start a dictation.
         if item.action == #selector(chooseTriggerKey(_:)) { return (triggerKeys?() ?? [.fn]).count > 1 || item.state == .off }
         guard item === keepMicOpen else { return true }

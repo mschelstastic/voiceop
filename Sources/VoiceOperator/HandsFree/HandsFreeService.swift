@@ -316,10 +316,27 @@ final class HandsFreeService: @unchecked Sendable {
 
     // MARK: - Connections
 
+    /// Switch the phone app's listener on or off now (the menu's "Allow Phone Connections"),
+    /// rather than at the next 30 s tick. Off also closes any phone connection already open.
+    func phoneLinkChanged() {
+        queue.async { [weak self] in self?.startPhoneListener() }
+    }
+
     /// Listen for the phone app on the Mac's Tailscale address, once Tailscale is up; again when
-    /// the address changes or the listener failed. On `queue`, every 30 s.
+    /// the address changes or the listener failed. On `queue`, every 30 s. Only while
+    /// `PhoneLink.enabled`: otherwise there is no listener, and no phone connection is kept.
     private func startPhoneListener() {
         guard !ServiceMode.isService else { return }
+        guard PhoneLink.enabled else {
+            if let phoneListener {
+                phoneListener.cancel()
+                Log.log("hands-free: phone connections turned off; no longer listening for the phone app")
+            }
+            phoneListener = nil
+            phoneListenerHost = nil
+            for connection in connections.values where connection.fromPhone { connection.close() }
+            return
+        }
         let host = PhoneLink.tailscaleAddress()
         if let phoneListener, host == phoneListenerHost, phoneListener.state != .cancelled { return }
         phoneListener?.cancel()
@@ -337,6 +354,7 @@ final class HandsFreeService: @unchecked Sendable {
             guard let self else { return }
             let connection = Connection(nw, queue: queue)
             connection.authenticated = false
+            connection.fromPhone = true
             queue.async { self.accept(connection) }
         }
         listener.stateUpdateHandler = { [weak self, weak listener] state in
@@ -413,7 +431,7 @@ final class HandsFreeService: @unchecked Sendable {
 
     /// The link that pairs the phone app with this Mac, if Tailscale is up.
     func pairingURL() -> URL? {
-        guard let host = PhoneLink.tailscaleAddress() else { return nil }
+        guard PhoneLink.enabled, let host = PhoneLink.tailscaleAddress() else { return nil }
         return PhoneLink.pairingURL(host: host, token: PhoneLink.token(), name: Foundation.Host.current().localizedName ?? "Mac")
     }
 
@@ -1573,6 +1591,9 @@ fileprivate final class Connection: HandsFreeClientLink, @unchecked Sendable {
     /// Said the token, or needs none: a Unix-socket connection is this user's own; the phone
     /// app's, over Tailscale, starts false (`PhoneLink`).
     var authenticated = true
+    /// Came in over the phone app's Tailscale listener, so it is closed when phone
+    /// connections are turned off.
+    var fromPhone = false
     private var buffer = Data()
     private var closed = false
 

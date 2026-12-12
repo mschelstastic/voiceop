@@ -12,6 +12,14 @@ import Security
 /// Everything here is pure or file-backed; `HandsFreeService` owns the listener.
 enum PhoneLink {
     static let port: UInt16 = 7395
+    private static let enabledKey = "vo.phoneLink"
+
+    /// Whether the Mac listens for the phone app at all ("Allow Phone Connections" in the
+    /// menu). Off by default: no listener on the tailnet until the user turns it on.
+    static var enabled: Bool {
+        get { UserDefaults.standard.bool(forKey: enabledKey) }
+        set { UserDefaults.standard.set(newValue, forKey: enabledKey) }
+    }
     static let tokenURL = HistoryStore.supportDir.appendingPathComponent("phone-token")
 
     /// The pairing token, made on first use.
